@@ -25,6 +25,8 @@
 
 #include "../iplayer.h"
 
+#include <memory>
+
 #include "global/async/asyncable.h"
 
 #include "modularity/ioc.h"
@@ -38,6 +40,8 @@ class Player : public IPlayer, public Contextable, public async::Asyncable
 public:
     Player(const muse::modularity::ContextPtr& ctx)
         : Contextable(ctx) {}
+
+    ~Player() override;
 
     void init();
 
@@ -65,9 +69,15 @@ private:
 
     PlaybackStatus m_playbackStatus = PlaybackStatus::Stopped;
     async::Channel<PlaybackStatus> m_playbackStatusChanged;
+    rpc::StreamId m_playbackStatusStreamId = 0;
 
     secs_t m_playbackPosition = 0.0;
     async::Channel<secs_t> m_playbackPositionChanged;
+    rpc::StreamId m_playbackPositionStreamId = 0;
+
+    //! NOTE Allows init()'s response handlers to detect that the player
+    //! was destroyed while their request was still in flight
+    std::shared_ptr<char> m_alive = std::make_shared<char>(0);
 };
 }
 

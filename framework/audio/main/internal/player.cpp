@@ -36,11 +36,27 @@ rpc::CtxId Player::ctxId() const
     return rpc::ctxId(iocContext());
 }
 
+Player::~Player()
+{
+    ONLY_AUDIO_MAIN_THREAD;
+
+    //! NOTE Remove the streams registered by init(), so that the channel
+    //! stops delivering the engine's events to this dead player
+    if (m_playbackStatusStreamId != 0) {
+        channel()->removeStream(m_playbackStatusStreamId);
+    }
+    if (m_playbackPositionStreamId != 0) {
+        channel()->removeStream(m_playbackPositionStreamId);
+    }
+}
+
 void Player::init()
 {
     ONLY_AUDIO_MAIN_THREAD;
 
     //! NOTE Subscribe and request initial state
+
+    std::weak_ptr<char> alive = m_alive;
 
     {
         m_playbackStatusChanged.onReceive(this, [this](PlaybackStatus st) {
@@ -48,8 +64,12 @@ void Player::init()
         });
 
         Msg msg = rpc::make_request(ctxId(), MsgCode::GetPlaybackStatus);
-        channel()->send(msg, [this](const Msg& res) {
+        channel()->send(msg, [this, alive](const Msg& res) {
             ONLY_AUDIO_MAIN_THREAD;
+            if (alive.expired()) {
+                //! NOTE The player was destroyed while the request was in flight
+                return;
+            }
             Ret ret;
             PlaybackStatus status = PlaybackStatus::Stopped;
             StreamId streamId = 0;
@@ -58,6 +78,7 @@ void Player::init()
             }
 
             if (ret) {
+                m_playbackStatusStreamId = streamId;
                 channel()->addReceiveStream(StreamName::PlaybackStatusStream, streamId, m_playbackStatusChanged);
                 //! NOTE Send initial state
                 m_playbackStatusChanged.send(status);
@@ -73,8 +94,12 @@ void Player::init()
         });
 
         Msg msg = rpc::make_request(ctxId(), MsgCode::GetPlaybackPosition);
-        channel()->send(msg, [this](const Msg& res) {
+        channel()->send(msg, [this, alive](const Msg& res) {
             ONLY_AUDIO_MAIN_THREAD;
+            if (alive.expired()) {
+                //! NOTE The player was destroyed while the request was in flight
+                return;
+            }
             Ret ret;
             secs_t pos = 0.0;
             StreamId streamId = 0;
@@ -83,6 +108,7 @@ void Player::init()
             }
 
             if (ret) {
+                m_playbackPositionStreamId = streamId;
                 channel()->addReceiveStream(StreamName::PlaybackPositionStream, streamId, m_playbackPositionChanged);
                 //! NOTE Send initial state
                 m_playbackPositionChanged.send(pos);
