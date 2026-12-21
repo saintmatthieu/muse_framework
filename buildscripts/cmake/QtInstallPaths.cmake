@@ -49,8 +49,10 @@ foreach(QVAL ${VARS_LIST})
         else()
             list(GET QVAL_LIST 1 path)
         endif()
-        if(NOT ${var}) #if set already on the command line for example
-            set(${var} ${path} CACHE PATH "Qt install path for ${var}")
-        endif()
+        # Always refresh from qmake: values cached by a previous configure go stale
+        # when Qt is upgraded (the old install may be removed), which breaks consumers
+        # such as CMAKE_INSTALL_RPATH. To use a different Qt, point CMAKE_PREFIX_PATH
+        # at it: the qmake queried above is the one find_package just located.
+        set(${var} ${path} CACHE PATH "Qt install path for ${var}" FORCE)
     endif()
 endforeach()
